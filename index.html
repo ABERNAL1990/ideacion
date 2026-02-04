@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Design Thinking: App Completa v6</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #f3f4f6; }
+        
+        /* Fuente manuscrita */
+        .handwritten { font-family: 'Caveat', cursive; line-height: 1.1; }
+        
+        /* Pizarra Infinita */
+        .whiteboard-bg {
+            background-color: #ffffff;
+            background-image: radial-gradient(#e5e7eb 1px, transparent 1px);
+            background-size: 20px 20px;
+        }
+
+        .post-it {
+            transition: transform 0.1s ease, box-shadow 0.2s ease, border 0.1s ease;
+            cursor: grab;
+            user-select: none;
+        }
+        .post-it:active { cursor: grabbing; transform: scale(1.05); z-index: 999 !important; }
+        
+        /* Estado SELECCIONADO (Solo Fase 1) */
+        .post-it.selected {
+            border: 2px solid #6366f1; /* Indigo border */
+            z-index: 1000 !important;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.2);
+        }
+
+        /* Botón ELIMINAR */
+        .delete-btn {
+            display: none; /* Oculto por defecto */
+            position: absolute;
+            top: -10px;
+            right: -10px;
+            width: 24px;
+            height: 24px;
+            background-color: #ef4444; /* Rojo */
+            color: white;
+            border-radius: 50%;
+            text-align: center;
+            line-height: 22px;
+            font-weight: bold;
+            font-family: Arial, sans-serif;
+            cursor: pointer;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+            border: 2px solid white;
+            z-index: 1002;
+        }
+        .delete-btn:hover { background-color: #dc2626; transform: scale(1.1); }
+        
+        /* Mostrar botón borrar cuando el padre tiene clase .selected */
+        .post-it.selected .delete-btn { display: block; }
+
+        /* Contenido de texto */
+        .post-it-content {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 4px;
+        }
+
+        /* Colores */
+        .bg-note-yellow { background-color: #fef3c7; border-bottom: 2px solid #d97706; }
+        .bg-note-blue { background-color: #bfdbfe; border-bottom: 2px solid #2563eb; }
+        .bg-note-green { background-color: #bbf7d0; border-bottom: 2px solid #16a34a; }
+        .bg-note-pink { background-color: #fbcfe8; border-bottom: 2px solid #db2777; }
+
+        .dot-sticker {
+            width: 14px;
+            height: 14px;
+            background-color: #ef4444;
+            border-radius: 50%;
+            display: inline-block;
+            margin: 1px;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.3);
+            border: 1px solid white;
+        }
+
+        .editable-textarea {
+            width: 100%;
+            height: 100%;
+            background: rgba(255,255,255,0.3);
+            border: 1px dashed #666;
+            outline: none;
+            resize: none;
+            font-family: 'Caveat', cursive;
+            text-align: center;
+            font-size: 1.2rem;
+            padding: 5px;
+            color: #333;
+        }
+    </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden text-gray-800">
+
+    <header class="bg-white shadow-sm z-20 flex flex-col">
+        <div class="p-4 flex justify-between items-center border-b border-gray-100">
+            <div class="flex items-center gap-4">
+                <button id="btn-back" onclick="goBack()" class="hidden text-gray-500 hover:text-indigo-600 transition flex items-center gap-1 font-semibold text-sm bg-gray-100 px-3 py-1 rounded hover:bg-gray-200">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
+                    Atrás
+                </button>
+
+                <h1 class="text-lg font-bold text-indigo-700">Design Thinking App</h1>
+            </div>
+            <span id="phase-indicator" class="px-3 py-1 bg-indigo-100 text-indigo-800 rounded-full text-xs font-bold uppercase tracking-wide">Fase 1: Enfoque</span>
+        </div>
+        
+        <div id="challenge-banner" class="hidden bg-yellow-50 border-l-4 border-yellow-400 p-3 shadow-sm flex justify-between items-center">
+            <div class="w-full">
+                <p class="text-[10px] text-yellow-800 font-semibold uppercase tracking-wider">Reto (HMW):</p>
+                <p id="display-problem" class="text-lg md:text-xl font-black text-gray-800 leading-tight break-words">...</p>
+            </div>
+        </div>
+    </header>
+
+    <main id="main-container" class="flex-1 relative overflow-hidden flex justify-center items-center bg-gray-100">
+        
+        <div id="setup-modal" class="absolute inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+            <div class="bg-white p-8 rounded-xl shadow-2xl max-w-xl w-full">
+                <h2 class="text-2xl font-bold mb-2 text-gray-800">1. Definir el Reto</h2>
+                <p class="mb-5 text-gray-600">Define la pregunta "How Might We" para el equipo.</p>
+                <textarea id="input-problem" rows="3" class="w-full text-lg border-2 border-gray-300 rounded-lg p-3 focus:border-indigo-600 focus:outline-none transition mb-4 font-medium" placeholder="Ej: ¿Cómo podríamos mejorar la experiencia...?"></textarea>
+                <button onclick="startSession()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-lg transition shadow-lg text-lg">
+                    Comenzar Sesión
+                </button>
+            </div>
+        </div>
+
+        <div id="whiteboard-container" class="w-full h-full overflow-auto whiteboard-bg relative cursor-move">
+            <div id="whiteboard" class="w-[2000px] h-[2000px] relative shadow-inner" onclick="deselectAll(event)">
+                <div class="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 text-gray-200 text-5xl font-bold opacity-30 select-none pointer-events-none">
+                    Área de Trabajo
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <footer id="toolbar" class="bg-white border-t border-gray-200 p-2 hidden z-30 shadow-[0_-4px_10px_rgba(0,0,0,0.05)]">
+        <div class="container mx-auto flex flex-col md:flex-row justify-between items-center gap-3">
+            
+            <div id="controls-brainstorming" class="flex flex-wrap items-center gap-3 justify-center">
+                <div class="flex items-center gap-2 bg-gray-50 p-1 rounded-lg border border-gray-200">
+                    <input type="text" id="note-input" class="bg-transparent border-none focus:ring-0 text-sm w-48 md:w-64 px-2" placeholder="Escribe una idea...">
+                    <div class="h-6 w-px bg-gray-300 mx-1"></div>
+                    <div class="flex gap-1">
+                        <button onclick="setColor('yellow')" class="w-6 h-6 rounded-full bg-yellow-200 border border-gray-300 hover:scale-110 transition ring-2 ring-indigo-500"></button>
+                        <button onclick="setColor('blue')" class="w-6 h-6 rounded-full bg-blue-200 border border-gray-300 hover:scale-110 transition"></button>
+                        <button onclick="setColor('green')" class="w-6 h-6 rounded-full bg-green-200 border border-gray-300 hover:scale-110 transition"></button>
+                        <button onclick="setColor('pink')" class="w-6 h-6 rounded-full bg-pink-200 border border-gray-300 hover:scale-110 transition"></button>
+                    </div>
+                </div>
+                <button onclick="addNote()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-md font-bold text-sm shadow transition flex items-center gap-2">
+                    + Agregar
+                </button>
+                
+                <div class="ml-2 flex items-center gap-2 px-3 py-1 bg-indigo-50 text-indigo-800 rounded-full border border-indigo-100 shadow-sm">
+                    <span class="text-xs font-bold uppercase tracking-wide">Total Ideas:</span>
+                    <span id="idea-counter-badge" class="text-lg font-black">0</span>
+                </div>
+            </div>
+
+            <div id="voting-panel" class="hidden items-center gap-3 bg-gray-800 text-white px-4 py-2 rounded-lg shadow-lg">
+                <span class="text-xs uppercase tracking-wider text-gray-400">Votos Restantes:</span>
+                <span id="vote-counter" class="text-xl font-bold text-yellow-400">15</span>
+            </div>
+
+            <div class="flex gap-2">
+                <button id="btn-grouping" onclick="startGrouping()" class="bg-white hover:bg-gray-50 text-gray-700 px-4 py-2 rounded-md font-semibold text-sm border border-gray-300 shadow-sm transition">
+                    Siguiente: Agrupar
+                </button>
+                <button id="btn-voting" onclick="startVoting()" class="hidden bg-gray-900 hover:bg-black text-white px-4 py-2 rounded-md font-semibold text-sm shadow-md transition flex items-center gap-2">
+                    Votar
+                </button>
+                <button id="btn-export" onclick="exportToPDF()" class="hidden bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-md font-semibold text-sm shadow-md transition flex items-center gap-2">
+                    Descargar PDF
+                </button>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        // --- ESTADO GLOBAL ---
+        let currentPhase = 0;
+        let selectedColor = 'yellow';
+        let draggedItem = null;
+        let dragOffsetX = 0, dragOffsetY = 0;
+        let zIndexCounter = 100;
+        let totalVotes = 15; 
+        
+        const whiteboardContainer = document.getElementById('whiteboard-container');
+        const whiteboard = document.getElementById('whiteboard');
+        const phaseIndicator = document.getElementById('phase-indicator');
+        const noteInput = document.getElementById('note-input');
+        const btnBack = document.getElementById('btn-back');
+        const ideaCounterBadge = document.getElementById('idea-counter-badge');
+
+        // --- INICIO ---
+        function startSession() {
+            const problem = document.getElementById('input-problem').value.trim();
+            if (!problem) return alert("Por favor define el reto.");
+
+            document.getElementById('display-problem').innerText = problem;
+            document.getElementById('challenge-banner').classList.remove('hidden'); 
+            document.getElementById('setup-modal').classList.add('hidden');
+            document.getElementById('toolbar').classList.remove('hidden');
+            document.getElementById('toolbar').classList.add('flex');
+            
+            whiteboardContainer.scrollLeft = (2000 - window.innerWidth) / 2;
+            whiteboardContainer.scrollTop = (2000 - window.innerHeight) / 2;
+
+            goToPhase(1);
+        }
+
+        // --- NAVEGACIÓN ---
+        function goToPhase(phaseNum) {
+            currentPhase = phaseNum;
+            
+            // Limpieza general
+            document.getElementById('controls-brainstorming').classList.add('hidden');
+            document.getElementById('voting-panel').classList.add('hidden');
+            document.getElementById('btn-grouping').classList.add('hidden');
+            document.getElementById('btn-voting').classList.add('hidden');
+            document.getElementById('btn-export').classList.add('hidden');
+            btnBack.classList.remove('hidden');
+
+            // Limpiar selección al cambiar de fase
+            deselectAll();
+
+            if (phaseNum === 1) { // Brainstorming
+                phaseIndicator.innerText = "Fase 2: Brainstorming";
+                document.getElementById('controls-brainstorming').classList.remove('hidden');
+                document.getElementById('btn-grouping').classList.remove('hidden');
+                btnBack.classList.add('hidden'); 
+            } 
+            else if (phaseNum === 2) { // Grouping
+                phaseIndicator.innerText = "Fase 3: Agrupación";
+                document.getElementById('btn-voting').classList.remove('hidden');
+            } 
+            else if (phaseNum === 3) { // Voting
+                phaseIndicator.innerText = "Fase 4: Votación";
+                document.getElementById('voting-panel').classList.remove('hidden');
+                document.getElementById('voting-panel').classList.add('flex');
+                document.getElementById('btn-export').classList.remove('hidden');
+                alert("Selecciona las mejores ideas haciendo clic sobre ellas.");
+            }
+        }
+
+        function goBack() {
+            if (currentPhase === 2) goToPhase(1);
+            else if (currentPhase === 3) goToPhase(2);
+        }
+
+        function startGrouping() { goToPhase(2); }
+        function startVoting() { goToPhase(3); }
+
+        function setColor(color) {
+            selectedColor = color;
+            document.querySelectorAll('#controls-brainstorming button.rounded-full').forEach(btn => btn.classList.remove('ring-2', 'ring-indigo-500'));
+            event.target.classList.add('ring-2', 'ring-indigo-500');
+        }
+
+        // --- GESTIÓN DE SELECCIÓN Y BORRADO (NUEVO) ---
+        function deselectAll(e) {
+            // Si el click viene de un post-it, no deseleccionar (stopPropagation no funciona en estructura flat a veces)
+            if (e && e.target.closest('.post-it')) return;
+            
+            document.querySelectorAll('.post-it.selected').forEach(el => el.classList.remove('selected'));
+        }
+
+        function deleteNote(btn, e) {
+            e.stopPropagation(); // Evitar que el click se propague a la nota
+            if (currentPhase !== 1) return; // Solo permitir borrar en fase 1
+            
+            const note = btn.closest('.post-it');
+            note.remove(); // Eliminar del DOM
+            updateIdeaCount(); // Actualizar contador
+        }
+
+        // --- LÓGICA POST-ITS ---
+        noteInput.addEventListener('keypress', (e) => { if (e.key === 'Enter') addNote(); });
+
+        function addNote() {
+            const text = noteInput.value.trim();
+            if (!text) return;
+            
+            const x = whiteboardContainer.scrollLeft + (window.innerWidth / 2) - 80 + (Math.random() * 40 - 20);
+            const y = whiteboardContainer.scrollTop + (window.innerHeight / 2) - 80 + (Math.random() * 40 - 20);
+
+            const note = createPostIt(text, selectedColor, x, y);
+            noteInput.value = '';
+            
+            setTimeout(() => autoFitText(note.querySelector('.text-content')), 0);
+            updateIdeaCount();
+        }
+
+        function updateIdeaCount() {
+            const count = document.querySelectorAll('.post-it').length;
+            ideaCounterBadge.innerText = count;
+            
+            ideaCounterBadge.parentElement.classList.add('scale-110');
+            setTimeout(() => ideaCounterBadge.parentElement.classList.remove('scale-110'), 200);
+        }
+
+        function createPostIt(text, color, x, y) {
+            const div = document.createElement('div');
+            const rotation = (Math.random() * 4) - 2;
+
+            div.className = `post-it absolute w-40 h-40 shadow-md bg-note-${color} flex flex-col transition-transform`;
+            div.style.left = `${x}px`;
+            div.style.top = `${y}px`;
+            div.style.transform = `rotate(${rotation}deg)`;
+            div.style.zIndex = zIndexCounter++;
+            
+            // Estructura interna con botón borrar (X)
+            div.innerHTML = `
+                <button class="delete-btn" onclick="deleteNote(this, event)">×</button>
+                <div class="post-it-content pointer-events-none">
+                    <span class="text-content font-bold text-gray-800 text-center leading-tight break-words px-2" style="font-size: 20px;">
+                        ${text}
+                    </span>
+                </div>
+                <div class="sticker-container absolute bottom-1 right-1 flex flex-wrap gap-1 justify-end max-w-full pointer-events-none"></div>
+            `;
+
+            div.addEventListener('mousedown', startDrag);
+            div.addEventListener('click', (e) => handleNoteClick(e, div));
+            div.addEventListener('dblclick', (e) => handleDoubleClick(e, div));
+
+            whiteboard.appendChild(div);
+            return div;
+        }
+
+        function autoFitText(element) {
+            const container = element.parentElement;
+            let fontSize = 24; 
+            const minFontSize = 10; 
+
+            element.style.fontSize = fontSize + 'px';
+
+            while ( (element.scrollHeight > container.clientHeight || element.scrollWidth > container.clientWidth) && fontSize > minFontSize ) {
+                fontSize--;
+                element.style.fontSize = fontSize + 'px';
+            }
+        }
+
+        function handleDoubleClick(e, div) {
+            if (currentPhase === 3) return; 
+            e.stopPropagation();
+
+            const contentContainer = div.querySelector('.post-it-content');
+            const span = div.querySelector('.text-content');
+            if (div.querySelector('textarea')) return; 
+
+            const currentText = span.innerText;
+            
+            contentContainer.innerHTML = `<textarea class="editable-textarea">${currentText}</textarea>`;
+            const textarea = div.querySelector('textarea');
+            textarea.focus();
+            contentContainer.classList.remove('pointer-events-none');
+
+            textarea.addEventListener('blur', () => {
+                const newText = textarea.value.trim() || "Idea vacía";
+                contentContainer.innerHTML = `<span class="text-content font-bold text-gray-800 text-center leading-tight break-words px-2" style="font-size: 24px;">${newText}</span>`;
+                contentContainer.classList.add('pointer-events-none');
+                autoFitText(contentContainer.querySelector('.text-content'));
+            });
+        }
+
+        // --- DRAG AND DROP ---
+        function startDrag(e) {
+            if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'BUTTON') return;
+            if (currentPhase === 3) return;
+
+            draggedItem = this;
+            zIndexCounter++;
+            draggedItem.style.zIndex = zIndexCounter;
+            
+            const rect = draggedItem.getBoundingClientRect();
+            dragOffsetX = e.clientX - rect.left;
+            dragOffsetY = e.clientY - rect.top;
+
+            document.addEventListener('mousemove', onDrag);
+            document.addEventListener('mouseup', stopDrag);
+        }
+
+        function onDrag(e) {
+            if (!draggedItem) return;
+            e.preventDefault();
+            
+            const parentRect = whiteboard.getBoundingClientRect();
+            let newX = e.clientX - parentRect.left - dragOffsetX;
+            let newY = e.clientY - parentRect.top - dragOffsetY;
+
+            newX = Math.max(0, Math.min(newX, 2000 - 160));
+            newY = Math.max(0, Math.min(newY, 2000 - 160));
+
+            draggedItem.style.left = `${newX}px`;
+            draggedItem.style.top = `${newY}px`;
+            draggedItem.style.transform = 'scale(1.05) rotate(0deg)';
+        }
+
+        function stopDrag() {
+            if (draggedItem) {
+                const rotation = (Math.random() * 4) - 2;
+                draggedItem.style.transform = `rotate(${rotation}deg)`;
+                draggedItem = null;
+            }
+            document.removeEventListener('mousemove', onDrag);
+            document.removeEventListener('mouseup', stopDrag);
+        }
+
+        // --- INTERACCIÓN CLICK (Selección y Votación) ---
+        function handleNoteClick(e, div) {
+            if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'BUTTON') return;
+
+            // FASE 1: Selección para borrar
+            if (currentPhase === 1) {
+                e.stopPropagation(); // Evitar deselección global
+                // Deseleccionar otros para UX limpia
+                document.querySelectorAll('.post-it.selected').forEach(n => n.classList.remove('selected'));
+                // Seleccionar actual
+                div.classList.add('selected');
+            }
+            
+            // FASE 3: Votación
+            else if (currentPhase === 3) {
+                if (e.detail > 1) return; 
+                if (totalVotes <= 0) return alert("No quedan votos.");
+
+                const sticker = document.createElement('div');
+                sticker.className = 'dot-sticker';
+                div.querySelector('.sticker-container').appendChild(sticker);
+                
+                totalVotes--;
+                document.getElementById('vote-counter').innerText = totalVotes;
+
+                if (div.querySelector('.sticker-container').children.length >= 2) {
+                    div.classList.add('ring-4', 'ring-yellow-400', 'z-50');
+                }
+            }
+        }
+
+        // --- EXPORTAR PDF ---
+        window.jsPDF = window.jspdf.jsPDF;
+
+        function exportToPDF() {
+            const btn = document.getElementById('btn-export');
+            const originalText = btn.innerText;
+            btn.innerText = "Procesando...";
+            btn.disabled = true;
+
+            const notes = document.querySelectorAll('.post-it');
+            if (notes.length === 0) {
+                alert("No hay nada que exportar.");
+                btn.innerText = originalText;
+                btn.disabled = false;
+                return;
+            }
+
+            let minX = Infinity, minY = Infinity, maxX = 0, maxY = 0;
+            notes.forEach(note => {
+                const x = parseFloat(note.style.left);
+                const y = parseFloat(note.style.top);
+                if (x < minX) minX = x;
+                if (y < minY) minY = y;
+                if (x + 160 > maxX) maxX = x + 160;
+                if (y + 160 > maxY) maxY = y + 160;
+            });
+
+            const padding = 50;
+            const x = Math.max(0, minX - padding);
+            const y = Math.max(0, minY - padding);
+            const w = (maxX - minX) + (padding * 2);
+            const h = (maxY - minY) + (padding * 2);
+
+            html2canvas(whiteboard, {
+                x: x, y: y, width: w, height: h,
+                scale: 2,
+                backgroundColor: '#ffffff'
+            }).then(canvas => {
+                const imgData = canvas.toDataURL('image/png');
+                const pdf = new jsPDF('l', 'mm', 'a4');
+                const pdfW = pdf.internal.pageSize.getWidth();
+                const pdfH = pdf.internal.pageSize.getHeight();
+
+                pdf.setFontSize(14);
+                const title = document.getElementById('display-problem').innerText;
+                const count = document.getElementById('idea-counter-badge').innerText;
+                const splitTitle = pdf.splitTextToSize(`Reto: ${title} (Total Ideas: ${count})`, pdfW - 20);
+                pdf.text(splitTitle, 10, 10);
+
+                const imgProps = pdf.getImageProperties(imgData);
+                const ratio = imgProps.width / imgProps.height;
+                
+                let printW = pdfW - 20;
+                let printH = printW / ratio;
+                
+                if (printH > pdfH - 30) {
+                    printH = pdfH - 30;
+                    printW = printH * ratio;
+                }
+
+                pdf.addImage(imgData, 'PNG', 10, 25, printW, printH);
+                pdf.save('design_thinking_resultado.pdf');
+                
+                btn.innerText = originalText;
+                btn.disabled = false;
+            });
+        }
+    </script>
+</body>
+</html>
